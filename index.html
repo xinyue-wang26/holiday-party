@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Potluck Sign-up</title>
+<meta name="description" content="Sign up to bring a dish to the potluck.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥘</text></svg>">
+
+<!-- ============================================================
+     EDIT THESE: your event + your Supabase project
+     ============================================================ -->
+<script>
+  window.POTLUCK_CONFIG = {
+    eventName: "Holiday Party",             // big title at the top
+    eventDate: "Saturday, December 12 · 6PM",   // free text, shown under the title
+    supabaseUrl: "https://igwzyohyhickzgzhizpy.supabase.co",
+    supabaseKey: "sb_publishable_hs16AdDqYh9q2qlGQ0MmDw_Y84e-RH7",// the publishable (anon) key, never the secret key
+    table: "potluck_entries"
+  };
+</script>
+<!-- ============================================================ -->
+
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700,900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.0/dist/umd/supabase.js"></script>
+
+<style>
+  /* --red is the accent (winter blue); --red-soft is the allergen/warning tone (frosted berry). */
+  /* One look for everyone: cozy cocoa glass. */
+  :root {
+    --ink: #fbf0e6;
+    --muted: #e2c9b4;
+    --card: rgba(58, 36, 26, .42);
+    --card-2: rgba(255, 236, 216, .08);
+    --edge: rgba(255, 228, 200, .20);
+    --line: rgba(255, 222, 190, .15);
+    --red: #f3b48a;
+    --red-ink: #2c1a11;
+    --red-soft: rgba(150, 60, 45, .45);
+    --red-soft-ink: #ffcdbf;
+    --green-soft: rgba(70, 100, 55, .45);
+    --green-ink: #c9e6b4;
+    --gold: #f3b48a;
+    --shadow: 0 10px 40px -14px rgba(20, 8, 0, .6);
+    --radius: 22px;
+    --focus: #f3b48a;
+    --snow: rgba(255, 246, 236, .85);
+    --wash-top: rgba(46, 24, 12, .42); --wash-bottom: rgba(60, 30, 12, .26);
+    --snow-edge: rgba(255, 240, 225, .25);
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: "Satoshi", system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    background-color: #3a2418;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  /* soft, diffuse snowfall: blurred flakes at two depths, drifting down */
+  body::before, body::after {
+    content: ""; position: fixed; inset: -300px -40px 0; pointer-events: none; z-index: 1;
+    background-image:
+      radial-gradient(circle 6px at 20px 40px, var(--snow) 0%, var(--snow) 40%, var(--snow-edge) 72%, transparent 100%),
+      radial-gradient(circle 4px at 110px 150px, var(--snow) 0%, var(--snow) 40%, var(--snow-edge) 72%, transparent 100%),
+      radial-gradient(circle 7px at 190px 70px, var(--snow) 0%, var(--snow) 40%, var(--snow-edge) 72%, transparent 100%),
+      radial-gradient(circle 5px at 70px 230px, var(--snow) 0%, var(--snow) 40%, var(--snow-edge) 72%, transparent 100%),
+      radial-gradient(circle 4px at 240px 200px, var(--snow) 0%, var(--snow) 40%, var(--snow-edge) 72%, transparent 100%),
+      radial-gradient(circle 6px at 150px 270px, var(--snow) 0%, var(--snow) 40%, var(--snow-edge) 72%, transparent 100%);
+    background-size: 280px 300px;
+    filter: blur(1.5px);
+    opacity: .85;
+    animation: snow 22s linear infinite;
+  }
+  body::after {
+    background-size: 460px 480px;
+    filter: blur(4px);
+    opacity: .6;
+    animation-duration: 38s;
+    transform: scale(1.6);
+  }
+  @keyframes snow { from { transform: translate(0, 0); } to { transform: translate(30px, 300px); } }
+  body::after { animation-name: snow-far; }
+  @keyframes snow-far { from { transform: translate(0, 0) scale(1.6); } to { transform: translate(-40px, 300px) scale(1.6); } }
+  @media (prefers-reduced-motion: reduce) { body::before, body::after { animation: none; } }
+  .wrap { position: relative; z-index: 2; }
+
+  /* ---------- background image + wash so text stays readable ---------- */
+  .scene {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+    background:
+      linear-gradient(180deg, var(--wash-top) 0%, var(--wash-bottom) 100%),
+      url("background.webp") center / cover no-repeat;
+  }
+  h1, h2, h3 { font-family: inherit; font-weight: 700; line-height: 1.1; margin: 0; letter-spacing: -.02em; }
+  button, input, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  .wrap { max-width: 760px; margin: 0 auto; padding: clamp(28px, 9vh, 100px) 16px calc(120px + env(safe-area-inset-bottom)); }
+
+  /* ---------- header ---------- */
+  .hero {
+    position: relative;
+    background: var(--card);
+    -webkit-backdrop-filter: blur(24px) saturate(170%);
+    backdrop-filter: blur(24px) saturate(170%);
+    border: 1px solid var(--edge);
+    box-shadow: var(--shadow), inset 0 1px 0 var(--edge);
+    border-radius: var(--radius);
+    padding: 28px 22px 22px;
+    text-align: center;
+    margin-bottom: 16px;
+  }
+  .hero h1 { font-weight: 900; letter-spacing: -.035em; font-size: clamp(2.2rem, 10vw, 3.6rem); color: var(--ink); text-shadow: 0 1px 0 var(--edge); }
+  .date { margin: 10px 0 0; font-weight: 500; font-size: 1rem; color: var(--red); }
+
+  .note {
+    border-radius: 16px; padding: 10px 14px; margin: 0 0 16px;
+    font-size: .92rem; color: var(--muted);
+    background: var(--card);
+    -webkit-backdrop-filter: blur(24px) saturate(170%);
+    backdrop-filter: blur(24px) saturate(170%);
+    border: 1px solid var(--edge);
+    box-shadow: var(--shadow), inset 0 1px 0 var(--edge);
+    display: flex; gap: 10px; align-items: flex-start;
+  }
+  .banner { border-left: 3px solid var(--red); color: var(--ink); }
+  .banner.error { border-left-color: var(--red-soft-ink); }
+  .banner button { margin-left: auto; }
+
+  /* ---------- cards ---------- */
+  .card {
+    background: var(--card);
+    -webkit-backdrop-filter: blur(24px) saturate(170%);
+    backdrop-filter: blur(24px) saturate(170%);
+    border: 1px solid var(--edge);
+    box-shadow: var(--shadow), inset 0 1px 0 var(--edge);
+    border-radius: var(--radius);
+    padding: 20px 18px;
+    margin-bottom: 16px;
+  }
+  .card > h2 { font-size: 1.55rem; margin-bottom: 16px; }
+  .card > .sub { margin: 0 0 14px; color: var(--muted); font-size: .95rem; }
+
+  /* ---------- form ---------- */
+  .field { display: block; margin: 0 0 14px; }
+  .field > span, fieldset legend { display: block; font-weight: 600; margin-bottom: 6px; }
+  .field small, legend small { font-weight: 600; color: var(--muted); }
+  input[type="text"], input[type="search"], textarea {
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--card-2);
+    font-size: 16px;               /* stops iOS zoom-on-focus */
+  }
+  input[type="text"]:focus, input[type="search"]:focus, textarea:focus { border-color: var(--red); outline: none; }
+  textarea { min-height: 70px; resize: vertical; }
+  input::placeholder, textarea::placeholder { color: var(--muted); opacity: .85; }
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { position: relative; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+  .chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .chip span {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 8px 13px; min-height: 40px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--card-2);
+    font-weight: 500; font-size: .95rem;
+    transition: transform .12s ease, background .12s ease, border-color .12s ease;
+  }
+  .chip:active span { transform: scale(.95); }
+  .chip input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .chip input:checked + span { background: var(--red); border-color: var(--red); color: var(--red-ink); }
+  .chips.good .chip input:checked + span { background: var(--green-ink); border-color: var(--green-ink); color: var(--card); }
+  .chip input:checked + span::before { content: "✓"; }
+  .chips.course .chip input:checked + span::before { content: none; }
+
+  .form-error { color: var(--red-soft-ink); background: var(--red-soft); border-radius: 12px; padding: 8px 12px; font-weight: 500; margin: 0 0 12px; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .actions .btn { width: 100%; justify-content: center; }
+  .missing input, .missing textarea { border-color: var(--red-soft-ink) !important; }
+  fieldset.missing legend, .field.missing > span { color: var(--red-soft-ink); }
+  .btn {
+    border: 0; cursor: pointer; border-radius: 12px; padding: 12px 22px; font-weight: 600;
+    background: var(--red); color: var(--red-ink); font-size: 1rem;
+    transition: transform .1s ease, opacity .1s ease;
+  }
+  .btn:hover { opacity: .92; }
+  .btn:active { transform: scale(.98); }
+  .btn[disabled] { opacity: .6; cursor: progress; }
+  .btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px var(--line); }
+  .btn.ghost:active { transform: none; }
+  .btn.danger { background: #b4483a; color: #fff; box-shadow: 0 8px 22px -10px rgba(120, 30, 20, .6); }
+  .linkbtn { background: none; border: 0; padding: 0; color: var(--red); font-weight: 600; cursor: pointer; text-decoration: underline; }
+
+
+  /* ---------- table ---------- */
+  .chips.small .chip span { padding: 5px 10px; min-height: 34px; font-size: .86rem; }
+
+  .course { margin-top: 18px; }
+  .course:first-child { margin-top: 4px; }
+  .course-head { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+  .course-head h3 { font-size: 1.2rem; }
+  .count { margin-left: auto; font-weight: 600; font-size: .85rem; background: var(--card-2); border-radius: 999px; padding: 2px 10px; color: var(--muted); }
+  .dishes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .dish { padding: 10px 12px; border-radius: 14px; background: var(--card-2); border: 1px solid var(--edge); }
+  .dish { cursor: pointer; transition: background .15s, border-color .15s; -webkit-tap-highlight-color: transparent; }
+  .dish.mine { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red), 0 0 18px -6px rgba(243, 180, 138, .55); }
+  .dish:hover { background: rgba(255, 236, 216, .12); }
+  .dish:active { background: rgba(255, 236, 216, .16); border-color: var(--red); }
+  .dish-top { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
+  .dish-name { color: var(--ink); font-weight: 600; font-size: 1.02rem; overflow-wrap: anywhere; flex: 1 1 auto; min-width: 0; }
+  .by { color: var(--muted); font-weight: 500; overflow-wrap: anywhere; text-align: right; }
+  .dish-top .linkbtn { font-size: .9rem; }
+  .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .tag { font-size: .78rem; font-weight: 600; padding: 2px 9px; border-radius: 999px; }
+  .tag.good { background: var(--green-soft); color: var(--green-ink); }
+  .tag.bad { background: var(--red-soft); color: var(--red-soft-ink); }
+  .tag.you { background: var(--red); color: var(--red-ink); }
+  .empty { color: var(--muted); font-style: italic; margin: 2px 0 0; font-size: .95rem; }
+
+  /* ---------- allergies ---------- */
+  .roster { list-style: none; margin: 0; padding: 0; }
+  .roster li { padding: 12px 2px; border-top: 1px solid var(--line); }
+  .roster li:first-child { border-top: 0; padding-top: 2px; }
+  .roster .who { display: block; font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
+  .roster .needs { margin: 2px 0 0; font-size: 1.02rem; color: var(--ink); font-weight: 400; overflow-wrap: anywhere; }
+
+
+  /* ---------- pinned call to action ---------- */
+  .cta-bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; pointer-events: none;
+    display: flex; justify-content: center;
+    padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+  }
+  .btn.cta {
+    pointer-events: auto; width: auto; max-width: 100%; padding: 16px 40px; border-radius: 999px; white-space: nowrap;
+    font-size: 1.05rem; font-weight: 700;
+    box-shadow: 0 12px 30px -8px rgba(90, 35, 20, .5), inset 0 1px 0 rgba(255, 255, 255, .35);
+  }
+
+  @media (min-width: 700px) { .btn.cta { padding-inline: 80px; } }
+
+  /* ---------- sign-up sheet ---------- */
+  .sheet {
+    --sheet-bg: rgba(52, 32, 22, .84);
+    width: 100%; max-width: 640px; max-height: 92dvh; overflow: auto; overscroll-behavior: contain;
+    margin: auto auto 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+    color: var(--ink); background: var(--sheet-bg);
+    -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+    border: 1px solid var(--edge); border-bottom: 0; border-radius: 24px 24px 0 0;
+    box-shadow: 0 -10px 40px -10px rgba(10, 20, 40, .45);
+  }
+  .sheet[open] { animation: sheet-up .28s cubic-bezier(.2, .8, .2, 1); }
+  .sheet::backdrop { background: rgba(10, 20, 40, .35); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+  @keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }
+  @media (min-width: 700px) {
+    .sheet { margin: auto; border-radius: 24px; border-bottom: 1px solid var(--edge); padding-bottom: 22px; }
+  }
+  .confirm { border: 1px solid var(--edge); border-radius: var(--radius); padding: 20px; width: min(340px, calc(100% - 40px));
+    color: var(--ink); background: var(--sheet-bg); -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%); box-shadow: var(--shadow); }
+  .confirm::backdrop { background: rgba(20, 10, 5, .5); }
+  .confirm h2 { font-size: 1.2rem; margin-bottom: 6px; }
+  .confirm p { margin: 0 0 16px; color: var(--muted); }
+  .sheet-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  .sheet-head h2 { font-size: 1.45rem; flex: 1; }
+  .sheet .sub { margin: 0 0 16px; color: var(--muted); font-size: .95rem; }
+  .icon-btn {
+    width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--edge); background: var(--card-2);
+    cursor: pointer; font-size: .95rem; line-height: 1; flex: none;
+  }
+  .fine { color: var(--muted); font-size: .82rem; margin: 14px 0 0; }
+  footer .fine { margin-top: 0; }
+  @media (prefers-reduced-motion: reduce) { .sheet[open] { animation: none; } }
+  footer { text-align: center; color: var(--muted); font-size: .85rem; margin-top: 8px; }
+  footer .note { justify-content: center; }
+
+  #toast {
+    bottom: calc(92px + env(safe-area-inset-bottom)) !important;
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+    position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translate(-50%, 140%);
+    background: rgba(16, 26, 48, .88); color: #fff; border: 1px solid rgba(255, 255, 255, .18); padding: 10px 18px; border-radius: 999px; font-weight: 600;
+    transition: transform .25s ease, opacity .25s ease; z-index: 10; max-width: calc(100vw - 32px); text-align: center;
+    opacity: 0; pointer-events: none;
+  }
+  #toast.show { transform: translate(-50%, 0); opacity: 1; }
+
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="scene" aria-hidden="true"></div>
+<div class="wrap">
+  <header class="hero">
+    <h1 id="event-name">Potluck</h1>
+    <p class="date" id="event-date"></p>
+  </header>
+
+  <div id="banner" class="note banner" hidden></div>
+
+  <section class="card" aria-labelledby="table-title">
+    <h2 id="table-title">What's on the table</h2>
+    <div id="courses" aria-live="polite"><p class="empty">Setting the table…</p></div>
+  </section>
+
+  <section class="card" aria-labelledby="diet-title" id="diet-card" hidden>
+    <h2 id="diet-title">Allergies &amp; Dietary Restrictions</h2>
+    <ul class="roster" id="roster"></ul>
+  </section>
+
+  <footer>
+    <p>Warm food, cold nights. ❄ <button class="linkbtn" type="button" id="refresh-btn">Refresh list</button></p>
+    <p class="fine">Everything on this page is visible to anyone with the link.</p>
+  </footer>
+</div>
+<dialog class="sheet" id="form-card" aria-labelledby="form-title">
+  <div class="sheet-head">
+    <h2 id="form-title">Add what you're bringing</h2>
+    <button class="icon-btn" type="button" id="close-btn" aria-label="Close">✕</button>
+  </div>
+    <form id="form" novalidate autocomplete="on">
+      <label class="field">
+        <span>Your name</span>
+        <input type="text" name="guest" maxlength="60" autocomplete="name" required>
+      </label>
+      <label class="field">
+        <span>What are you bringing?</span>
+        <input type="text" name="dish" maxlength="100" placeholder="e.g. Grandma's mac &amp; cheese" autocomplete="off" required>
+      </label>
+
+      <fieldset>
+        <legend>Course</legend>
+        <div class="chips course" id="course-chips"></div>
+      </fieldset>
+
+      <label class="field">
+        <span>Any allergies or dietary restrictions <small>(optional)</small></span>
+        <textarea name="needs" maxlength="300" placeholder="e.g. allergic to shellfish, mostly vegetarian"></textarea>
+      </label>
+
+      <p class="form-error" id="form-error" role="alert" hidden></p>
+
+      <div class="actions">
+        <button class="btn ghost" type="button" id="cancel-btn">Cancel</button>
+        <button class="btn danger" type="button" id="delete-btn" hidden>Delete</button>
+        <button class="btn" type="submit" id="submit-btn">Save</button>
+      </div>
+    </form>
+</dialog>
+
+<dialog class="confirm" id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title">Delete this dish?</h2>
+  <p>It'll be gone from the list for everyone.</p>
+  <div class="actions">
+    <button class="btn ghost" type="button" id="confirm-keep">Keep it</button>
+    <button class="btn danger" type="button" id="confirm-delete">Delete</button>
+  </div>
+</dialog>
+
+<div class="cta-bar"><button class="btn cta" type="button" id="cta">＋ Add Dish</button></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  "use strict";
+  const C = window.POTLUCK_CONFIG;
+
+  const COURSES = ["Main", "Appetizer", "Dessert", "Other"];
+  const COURSE_EMOJI = { Main: "🍲", Appetizer: "🥟", Dessert: "🍰", Other: "🧺" };
+  const COURSE_LABEL = { Other: "Others" };   // shown on the page; the saved value stays "Other"
+  const courseName = (c) => COURSE_LABEL[c] || c;
+  const COLS = "id,created_at,name,dish,course,allergens,suitable_for,dietary_needs";
+
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const norm = (s) => String(s || "").trim().replace(/\s+/g, " ");
+
+  // ---------- config & storage ----------
+  const isConfigured =
+    /^https:\/\//.test(C.supabaseUrl || "") && !/YOUR/i.test(C.supabaseUrl) &&
+    !!C.supabaseKey && !/YOUR/i.test(C.supabaseKey);
+  // Add ?demo to the URL to see the page full of made-up entries (nothing is saved).
+  const DEMO = new URLSearchParams(location.search).has("demo");
+  const live = isConfigured && !DEMO;
+
+  const LS = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  };
+  const NS = "potluck:" + (live ? C.supabaseUrl : DEMO ? "demo" : "preview") + ":" + C.table;
+  let mine = LS.get(NS + ":mine", {});           // { [entryId]: editToken }
+  const saveMine = () => LS.set(NS + ":mine", mine);
+
+  function newToken() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+
+  // ---------- data store ----------
+  function supabaseStore() {
+    const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const t = C.table;
+    return {
+      async list() {
+        const { data, error } = await sb.from(t).select(COLS).order("created_at", { ascending: true });
+        if (error) throw error;
+        return data;
+      },
+      async add(e, token) {
+        const { data, error } = await sb.from(t).insert({ ...e, edit_token: token }).select("id").single();
+        if (error) throw error;
+        return data.id;
+      },
+      async update(id, e) {
+        const { error } = await sb.rpc("edit_potluck_entry", {
+          p_id: id, p_name: e.name, p_dish: e.dish, p_course: e.course, p_dietary_needs: e.dietary_needs,
+        });
+        if (error) throw error;
+      },
+      async remove(id) {
+        const { error } = await sb.rpc("remove_potluck_entry", { p_id: id });
+        if (error) throw error;
+      },
+    };
+  }
+
+  // Preview mode: works before Supabase is set up; nothing is saved.
+  function previewStore() {
+    const at = (m) => new Date(Date.now() - m * 60000).toISOString();
+    const R = (id, m, name, dish, course, allergens, suitable_for, dietary_needs = "") =>
+      ({ id, created_at: at(m), name, dish, course, allergens, suitable_for, dietary_needs, _t: "x" });
+    const V = ["Vegan", "Gluten-free", "Dairy-free", "Nut-free"];
+    let rows = !DEMO ? [
+      R("p1", 90, "Sam", "Baked mac & cheese", "Main", ["Gluten", "Dairy"], ["Vegetarian"]),
+      R("p2", 70, "Priya", "Chana masala", "Main", [], V, "Allergic to shellfish"),
+      R("p3", 50, "Jordan", "Kale caesar", "Appetizer", ["Dairy", "Eggs", "Fish"], [], "Celiac, so no gluten please!"),
+      R("p4", 30, "Alex", "Brown butter pecan blondies", "Dessert", ["Gluten", "Dairy", "Eggs", "Tree nuts"], ["Vegetarian"]),
+      R("p5", 10, "Mo", "Spiced apple cider", "Other", [], V, "Halal"),
+    ] : [
+      R("d1", 900, "Sam", "Baked mac & cheese", "Main", ["Gluten", "Dairy"], ["Vegetarian"]),
+      R("d2", 860, "Priya", "Chana masala with rice", "Main", [], V, "Allergic to shellfish"),
+      R("d3", 820, "Hana", "Miso-glazed salmon", "Main", ["Fish", "Soy"], ["Gluten-free", "Dairy-free", "Nut-free"]),
+      R("d4", 780, "Diego", "Slow-cooked pork carnitas", "Main", ["Pork", "Meat"], ["Gluten-free", "Dairy-free"], "No mushrooms if possible"),
+      R("d5", 740, "Jordan", "Kale caesar", "Appetizer", ["Dairy", "Eggs", "Fish"], [], "Celiac, so no gluten please!"),
+      R("d6", 700, "Lena", "Roasted beet & citrus salad", "Appetizer", ["Tree nuts"], ["Vegan", "Gluten-free", "Dairy-free"]),
+      R("d7", 660, "You (demo)", "Rosemary garlic focaccia", "Appetizer", ["Gluten"], ["Vegan", "Dairy-free", "Nut-free"], "Vegetarian"),
+      R("d8", 620, "Theo", "Maple-roasted carrots", "Appetizer", ["Dairy"], ["Vegetarian", "Gluten-free", "Nut-free"]),
+      R("d9", 580, "Ari", "Sesame green beans", "Appetizer", ["Soy", "Sesame"], V),
+      R("d10", 540, "Mo", "Spiced apple cider", "Other", [], V, "Halal"),
+      R("d11", 500, "Rin", "Hot chocolate bar", "Other", ["Dairy"], ["Vegetarian", "Gluten-free"], "Lactose intolerant (I'll bring oat milk!)"),
+      R("d12", 460, "Kai", "Mulled wine", "Other", [], V),
+      R("d13", 420, "Alex", "Brown butter pecan blondies", "Dessert", ["Gluten", "Dairy", "Eggs", "Tree nuts"], ["Vegetarian"]),
+      R("d14", 380, "Noor", "Gingerbread cookies", "Dessert", ["Gluten", "Dairy", "Eggs"], ["Vegetarian", "Nut-free"], "Peanut allergy (severe)"),
+      R("d15", 340, "Sofi", "Matcha snowball truffles", "Dessert", ["Dairy", "Tree nuts"], ["Vegetarian", "Gluten-free"]),
+      R("d16", 300, "Ben", "Cheese & charcuterie board", "Other", ["Dairy", "Pork", "Meat", "Gluten"], []),
+      R("d17", 260, "Mina", "Spiced candied nuts", "Other", ["Tree nuts", "Peanuts"], ["Vegan", "Gluten-free", "Dairy-free"], "Pescatarian, no shellfish"),
+      R("d18", 220, "Ola", "Crackers & hummus", "Other", ["Gluten", "Sesame"], ["Vegan", "Dairy-free", "Nut-free"]),
+    ];
+    if (DEMO) rows.find((r) => r.id === "d7")._t = "demo-mine";
+    const strip = ({ _t, ...r }) => JSON.parse(JSON.stringify(r));
+    return {
+      async list() { return rows.map(strip); },
+      async add(e, token) { const id = "p" + newToken(); rows.push({ id, created_at: new Date().toISOString(), ...e, _t: token }); return id; },
+      async update(id, e) { const r = rows.find((x) => x.id === id); if (!r) throw new Error("Entry not found"); Object.assign(r, e); },
+      async remove(id) { const i = rows.findIndex((x) => x.id === id); if (i < 0) throw new Error("Entry not found"); rows.splice(i, 1); },
+    };
+  }
+
+  const store = live && window.supabase ? supabaseStore() : previewStore();
+  if (DEMO) mine = { d7: "demo-mine" };
+
+  // ---------- state ----------
+  let rows = [];
+  let loaded = false;
+  let editingId = null;
+
+  // ---------- static UI ----------
+  $("#event-name").textContent = C.eventName || "Potluck";
+  $("#event-date").textContent = C.eventDate || "";
+  document.title = (C.eventName || "Potluck") + " · Sign-up";
+
+  const chip = (type, name, value, label) =>
+    `<label class="chip"><input type="${type}" name="${name}" value="${esc(value)}"><span>${label}</span></label>`;
+  $("#course-chips").innerHTML = COURSES.map((c) => chip("radio", "course", c, `${COURSE_EMOJI[c]} ${courseName(c)}`)).join("");
+
+  const form = $("#form");
+  const F = form.elements;
+
+  // Prefill name/needs from the last sign-up on this device.
+  const last = LS.get(NS + ":last", null);
+  if (last) { F.guest.value = last.name || ""; F.needs.value = last.dietary_needs || ""; }
+
+  if (DEMO) {
+    showBanner("✨ <span><strong>Demo.</strong> These are made-up guests so you can see the page full. Nothing you do here is saved. Remove <code>?demo</code> from the address to see the real list.</span>");
+  } else if (!isConfigured) {
+    showBanner("🧪 <span><strong>Preview mode.</strong> This page isn't connected to Supabase yet, so the dishes below are examples and anything you add disappears on reload. Put your project URL and publishable key in <code>POTLUCK_CONFIG</code> at the top of index.html.</span>");
+  } else if (!window.supabase) {
+    showBanner("⚠️ <span>Couldn't load the database library. Check your connection and reload.</span>", true);
+  }
+
+  // ---------- helpers ----------
+  function showBanner(html, isError) {
+    const b = $("#banner");
+    b.innerHTML = html;
+    b.classList.toggle("error", !!isError);
+    b.hidden = false;
+  }
+  let toastTimer;
+  function toast(msg) {
+    const t = $("#toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+  }
+  function friendly(err) {
+    const m = (err && (err.message || err.error_description)) || String(err);
+    if (/not found|P0002/i.test(m) || err?.code === "P0002") return "That dish was already removed. Close this and refresh the list.";
+    if (/Could not find the function|PGRST202/i.test(m)) return "Editing isn't switched on yet. The host needs to run update.sql in Supabase.";
+    if (/Failed to fetch|NetworkError|network/i.test(m)) return "Couldn't reach the server. Check your connection and try again.";
+    if (/check constraint|violates/i.test(m)) return "Something in the form wasn't accepted. Please check your entries.";
+    return m;
+  }
+
+  function readForm() {
+    return {
+      name: norm(F.guest.value),
+      dish: norm(F.dish.value),
+      course: F.course.value || "",
+      allergens: [],
+      suitable_for: [],
+      dietary_needs: String(F.needs.value || "").trim(),
+    };
+  }
+  function validate(e) {
+    const missing = [];
+    if (!e.name) missing.push(["guest", "your name"]);
+    if (!e.dish) missing.push(["dish", "what you're bringing"]);
+    if (!e.course) missing.push(["course", "a course"]);
+    for (const el of form.querySelectorAll(".missing")) el.classList.remove("missing");
+    for (const [f] of missing) (f === "course" ? $("#course-chips").closest("fieldset") : F[f].closest(".field")).classList.add("missing");
+    if (missing.length) {
+      const list = missing.map((m) => m[1]);
+      const txt = list.length > 1 ? list.slice(0, -1).join(", ") + " and " + list.at(-1) : list[0];
+      return [missing[0][0] === "course" ? null : missing[0][0], `Add ${txt} to save.`];
+    }
+    return null;
+  }
+  function formError(msg) {
+    const el = $("#form-error");
+    el.textContent = msg || "";
+    el.hidden = !msg;
+  }
+  function setBusy(b) {
+    for (const id of ["#submit-btn", "#delete-btn", "#cancel-btn"]) $(id).disabled = b;
+  }
+
+  function fillForm(r) {
+    F.guest.value = r.name;
+    F.dish.value = r.dish;
+    for (const i of form.querySelectorAll('input[name="course"]')) i.checked = i.value === r.course;
+    F.needs.value = r.dietary_needs || "";
+  }
+  function startEdit(id) {
+    const r = rows.find((x) => x.id === id);
+    if (!r) return;
+    editingId = id;
+    fillForm(r);
+    formError("");
+    $("#form-title").textContent = "Edit dish";
+        $("#delete-btn").hidden = false;
+    $("#cancel-btn").hidden = true;
+    openSheet(F.dish);
+  }
+  function resetForm() {
+    editingId = null;
+    const keep = { name: F.guest.value, needs: F.needs.value };
+    form.reset();
+    F.guest.value = keep.name;
+    F.needs.value = keep.needs;
+    formError("");
+    for (const el of form.querySelectorAll(".missing")) el.classList.remove("missing");
+    $("#form-title").textContent = "Add what you're bringing";
+    $("#delete-btn").hidden = true;
+    $("#cancel-btn").hidden = false;
+  }
+
+  const sheet = $("#form-card");
+  function openSheet(focusEl) {
+    if (!sheet.open) sheet.showModal();
+    sheet.scrollTop = 0;
+    const el = focusEl || (F.guest.value ? F.dish : F.guest);
+    // Focusing on phones pops the keyboard; only do it on larger screens.
+    if (matchMedia("(min-width: 700px)").matches) el.focus({ preventScroll: true });
+  }
+  function closeSheet() { if (sheet.open) sheet.close(); }
+  // The close event arrives a moment later; skip the reset if the sheet was reopened meanwhile.
+  sheet.addEventListener("close", () => { if (!sheet.open) resetForm(); });
+  sheet.addEventListener("click", (ev) => { if (ev.target === sheet) closeSheet(); }); // tap outside on desktop
+  $("#close-btn").addEventListener("click", closeSheet);
+  $("#cta").addEventListener("click", () => { if (editingId) resetForm(); openSheet(); });
+  function updateCta() {
+    $("#cta").textContent = "＋ Add Dish";
+  }
+
+  // ---------- render ----------
+  function renderMine() {
+    // Forget remembered entries that no longer exist (e.g. the host deleted them).
+    if (!loaded) return;
+    let changed = false;
+    for (const id of Object.keys(mine)) if (!rows.some((r) => r.id === id)) { delete mine[id]; changed = true; }
+    if (changed) saveMine();
+  }
+
+  function renderCourses() {
+    if (!loaded) return;
+    $("#courses").innerHTML = COURSES.map((c) => {
+      const list = rows.filter((r) => r.course === c);
+      const body = !list.length
+        ? `<p class="empty">Nobody's signed up yet. <button class="linkbtn" type="button" data-pick="${c}">I'll bring one!</button></p>`
+        : `<ul class="dishes">${list.map((r) => {
+            return `<li class="dish${mine[r.id] ? " mine" : ""}" data-edit="${esc(r.id)}" role="button" tabindex="0" aria-label="Edit ${esc(r.dish)} by ${esc(r.name)}"><div class="dish-top">` +
+              `<span class="dish-name">${esc(r.dish)}</span><span class="by">${esc(r.name)}</span></div></li>`;
+          }).join("")}</ul>`;
+      return `<div class="course"><div class="course-head"><span aria-hidden="true">${COURSE_EMOJI[c]}</span><h3>${courseName(c)}</h3>` +
+        `<span class="count">${list.length}</span></div>${body}</div>`;
+    }).join("");
+  }
+
+  function renderDiet() {
+    // One roster line per guest (merge if someone signed up several dishes).
+    const guests = new Map();
+    for (const r of rows) {
+      const k = r.name.toLowerCase();
+      const g = guests.get(k) || { name: r.name, needs: [] };
+      const n = (r.dietary_needs || "").trim();
+      if (n && !g.needs.some((x) => x.toLowerCase() === n.toLowerCase())) g.needs.push(n);
+      guests.set(k, g);
+    }
+    const withNeeds = [...guests.values()].filter((g) => g.needs.length);
+    $("#diet-card").hidden = !withNeeds.length;
+    $("#roster").innerHTML = withNeeds.map((g) =>
+      `<li><span class="who">${esc(g.name)}</span><p class="needs">${g.needs.map(esc).join(" · ")}</p></li>`).join("");
+  }
+
+  function render() {
+    renderMine();
+    renderCourses();
+    renderDiet();
+  }
+
+  async function refresh() {
+    try {
+      rows = await store.list();
+      loaded = true;
+      if (live && $("#banner").classList.contains("error")) $("#banner").hidden = true;
+    } catch (err) {
+      if (!loaded) $("#courses").innerHTML = `<p class="empty">Couldn't load the sign-ups.</p>`;
+      showBanner(`⚠️ <span>Couldn't load sign-ups: ${esc(friendly(err))}</span> <button class="linkbtn" type="button" id="retry-btn">Retry</button>`, true);
+    }
+    render();
+    updateCta();
+  }
+
+  // ---------- events ----------
+  form.addEventListener("input", (ev) => {
+    const box = ev.target.closest(".missing");
+    if (box) box.classList.remove("missing");
+    if (!form.querySelector(".missing")) formError("");
+  });
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const e = readForm();
+    const bad = validate(e);
+    if (bad) { formError(bad[1]); if (bad[0]) F[bad[0]].focus(); return; }
+    formError("");
+    setBusy(true);
+    try {
+      if (editingId) {
+        await store.update(editingId, e);
+        toast("Saved! ✨");
+      } else {
+        const token = newToken();
+        const id = await store.add(e, token);
+        mine[id] = token;
+        saveMine();
+        toast(`Thanks, ${e.name}! ${COURSE_EMOJI[e.course]} added`);
+      }
+      LS.set(NS + ":last", { name: e.name, dietary_needs: e.dietary_needs });
+      closeSheet();
+      await refresh();
+    } catch (err) {
+      formError(friendly(err));
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  $("#cancel-btn").addEventListener("click", closeSheet);
+
+  const confirmBox = $("#confirm");
+  function askDelete(r) {
+    return new Promise((resolve) => {
+      $("#confirm-title").textContent = `Delete ${r.name}'s ${r.dish}?`;
+      const done = (yes) => { confirmBox.close(); resolve(yes); };
+      $("#confirm-keep").onclick = () => done(false);
+      $("#confirm-delete").onclick = () => done(true);
+      confirmBox.oncancel = (ev) => { ev.preventDefault(); done(false); };
+      confirmBox.showModal();
+    });
+  }
+  $("#delete-btn").addEventListener("click", async () => {
+    const r = rows.find((x) => x.id === editingId);
+    if (!r || !(await askDelete(r))) return;
+    setBusy(true);
+    try {
+      await store.remove(r.id);
+      delete mine[r.id];
+      saveMine();
+      toast("Deleted");
+      closeSheet();
+      await refresh();
+    } catch (err) {
+      formError(friendly(err));
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  document.addEventListener("click", (ev) => {
+    const t = ev.target.closest("[data-edit],[data-pick],#retry-btn,#refresh-btn");
+    if (!t) return;
+    if (t.dataset.edit) startEdit(t.dataset.edit);
+    else if (t.dataset.pick) {
+      if (editingId) resetForm();
+      const radio = form.querySelector(`input[name="course"][value="${t.dataset.pick}"]`);
+      if (radio) radio.checked = true;
+      openSheet();
+    } else {
+      refresh();
+    }
+  });
+
+
+  document.addEventListener("keydown", (ev) => {
+    const row = ev.target.closest && ev.target.closest("li[data-edit]");
+    if (row && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); startEdit(row.dataset.edit); }
+  });
+
+  // Keep the list fresh while the page is open.
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
+  setInterval(() => { if (document.visibilityState === "visible" && !sheet.open) refresh(); }, 45000);
+
+  render();
+  refresh();
+})();
+</script>
+</body>
+</html>
